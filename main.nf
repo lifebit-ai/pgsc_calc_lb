@@ -5,7 +5,7 @@ nextflow.enable.dsl = 2
 process SYNTHETIC_SCORE_PROBE {
     tag "${score_id}"
 
-    container 'docker.io/library/python@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c'
+    container 'docker.io/library/python@sha256:c0abd0758831ad99b7a29e0c1a875da9c4abb9a2e3f21e2eeb585dbcadfb6cd0'
 
     cpus 1
     memory 1.GB
