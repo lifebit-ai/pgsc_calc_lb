@@ -1,0 +1,8 @@
+{
+  "schemas": [
+    {
+      "name": "Synthetic weighted-score probe",
+      "filePath": "nextflow_schema.json"
+    }
+  ]
+}

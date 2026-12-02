@@ -1,89 +1,57 @@
 #!/usr/bin/env nextflow
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    pgscatalog/pgsc_calc
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    Github : https://github.com/pgscatalog/pgsc_calc
-----------------------------------------------------------------------------------------
-*/
 
 nextflow.enable.dsl = 2
 
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    NAMED WORKFLOW FOR PIPELINE
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-*/
+process SYNTHETIC_SCORE_PROBE {
+    tag "${score_id}"
 
-include { PGSCCALC } from './workflows/pgsc_calc'
+    container 'docker.io/library/python@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c'
 
-//
-// WORKFLOW: Run main pgscatalog/pgsccalc analysis pipeline
-//
-workflow PGSCATALOG_PGSCCALC {
-    PGSCCALC ()
+    cpus 1
+    memory 1.GB
+    time 1.h
+
+    publishDir "${params.outdir}/synthetic-score-probe", mode: 'copy'
+
+    input:
+    path(samples, stageAs: 'samples.txt')
+    path(dosages, stageAs: 'dosages.txt')
+    path(scorefile, stageAs: 'scorefile.txt')
+    val sampleset
+    val score_id
+
+    output:
+    path 'aggregated_scores.txt', emit: scores
+    path 'provenance.json', emit: provenance
+
+    script:
+    """
+    synthetic_score_probe.py \
+        samples.txt \
+        dosages.txt \
+        scorefile.txt \
+        . \
+        --sampleset '${sampleset}' \
+        --score-id '${score_id}'
+    """
 }
 
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    RUN ALL WORKFLOWS
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-*/
-
-//
-// WORKFLOW: Execute a single named workflow for the pipeline
-// See: https://github.com/nf-core/rnaseq/issues/619
-//
 workflow {
-    main:
-    if (params.help) {
-        log.info "Typical pipeline command:\n\n  nextflow run pgscatalog/pgsc_calc --input input_file.csv\n"
-        log.info "See https://pgsc-calc.readthedocs.io/en/latest/getting-started.html for more help"
-        exit 0
+    if (params.genome != 'GRCh38') {
+        error "The synthetic score probe requires --genome GRCh38"
+    }
+    if (!(params.sampleset ==~ /[A-Za-z0-9_.-]+/)) {
+        error "--sampleset may contain only letters, numbers, dots, underscores, and hyphens"
+    }
+    if (!(params.score_id ==~ /[A-Za-z0-9_.-]+/)) {
+        error "--score_id may contain only letters, numbers, dots, underscores, and hyphens"
     }
 
-    WorkflowMain.initialise(workflow, params, log, args)
-
-    logo = NfcoreTemplate.logo(workflow, params.monochrome_logs)
-    citation = '\n' + WorkflowMain.citation(workflow) + '\n'
-
-    // Print parameter summary log to screen
-    log.info logo + WorkflowMain.paramsSummaryLog(params) + citation
-
-    WorkflowPgscCalc.initialise(params, log)
-
-    PGSCATALOG_PGSCCALC ()
-
-    workflow_meta = workflow
-    params_meta = params
-    log_meta = log
-    project_dir_meta = projectDir
-
-    workflow.onComplete {
-        def summary_params = WorkflowMain.paramsSummaryMap(params_meta)
-        if (params_meta.email || params_meta.email_on_fail) {
-            NfcoreTemplate.email(workflow_meta, params_meta, summary_params, project_dir_meta, log_meta)
-        }
-        NfcoreTemplate.dump_parameters(workflow_meta, params_meta)
-        NfcoreTemplate.summary(workflow_meta, params_meta, log_meta)
-        if (params_meta.hook_url) {
-            NfcoreTemplate.IM_notification(workflow_meta, params_meta, summary_params, project_dir_meta, log_meta)
-        }
-    }
-
-    workflow.onError {
-        if (workflow_meta.errorReport?.contains("Process requirement exceeds available memory")) {
-            println("🛑 Default resources exceed availability 🛑 ")
-            println("💡 See here on how to configure pipeline: https://nf-co.re/docs/usage/configuration#tuning-workflow-resources 💡")
-        }
-    }
+    SYNTHETIC_SCORE_PROBE(
+        file(params.samples, checkIfExists: true),
+        file(params.dosages, checkIfExists: true),
+        file(params.scorefile, checkIfExists: true),
+        params.sampleset,
+        params.score_id
+    )
 }
-
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    THE END
-    |\__/,|   (`\
-  _.|o o  |_   ) )
--(((---(((--------
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-*/

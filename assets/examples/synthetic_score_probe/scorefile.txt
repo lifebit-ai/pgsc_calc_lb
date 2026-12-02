@@ -1,0 +1,3 @@
+ID	effect_allele	effect_weight
+chr1:100:A:G	G	0.5
+chr20:200:C:T	T	-0.25
