@@ -1,89 +1,24 @@
-#!/usr/bin/env nextflow
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    pgscatalog/pgsc_calc
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    Github : https://github.com/pgscatalog/pgsc_calc
-----------------------------------------------------------------------------------------
-*/
-
 nextflow.enable.dsl = 2
 
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    NAMED WORKFLOW FOR PIPELINE
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-*/
-
-include { PGSCCALC } from './workflows/pgsc_calc'
-
-//
-// WORKFLOW: Run main pgscatalog/pgsccalc analysis pipeline
-//
-workflow PGSCATALOG_PGSCCALC {
-    PGSCCALC ()
+process INDEXED_OVERLAP {
+    container 'quay.io/biocontainers/pysam@sha256:576a34822cc4a8d5ac405b7ff51975d59766942878fc564865aee4f455435474'
+    publishDir params.outdir, mode: 'copy'
+    input:
+    path vcf, name: 'input.vcf.gz'
+    path tbi, name: 'input.vcf.gz.tbi'
+    path score, name: 'score.txt.gz'
+    path helper, name: 'probe.py'
+    val chrom
+    output:
+    path 'overlap.json'
+    script:
+    """
+    python probe.py ${chrom} > overlap.json
+    """
 }
 
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    RUN ALL WORKFLOWS
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-*/
-
-//
-// WORKFLOW: Execute a single named workflow for the pipeline
-// See: https://github.com/nf-core/rnaseq/issues/619
-//
 workflow {
-    main:
-    if (params.help) {
-        log.info "Typical pipeline command:\n\n  nextflow run pgscatalog/pgsc_calc --input input_file.csv\n"
-        log.info "See https://pgsc-calc.readthedocs.io/en/latest/getting-started.html for more help"
-        exit 0
-    }
-
-    WorkflowMain.initialise(workflow, params, log, args)
-
-    logo = NfcoreTemplate.logo(workflow, params.monochrome_logs)
-    citation = '\n' + WorkflowMain.citation(workflow) + '\n'
-
-    // Print parameter summary log to screen
-    log.info logo + WorkflowMain.paramsSummaryLog(params) + citation
-
-    WorkflowPgscCalc.initialise(params, log)
-
-    PGSCATALOG_PGSCCALC ()
-
-    workflow_meta = workflow
-    params_meta = params
-    log_meta = log
-    project_dir_meta = projectDir
-
-    workflow.onComplete {
-        def summary_params = WorkflowMain.paramsSummaryMap(params_meta)
-        if (params_meta.email || params_meta.email_on_fail) {
-            NfcoreTemplate.email(workflow_meta, params_meta, summary_params, project_dir_meta, log_meta)
-        }
-        NfcoreTemplate.dump_parameters(workflow_meta, params_meta)
-        NfcoreTemplate.summary(workflow_meta, params_meta, log_meta)
-        if (params_meta.hook_url) {
-            NfcoreTemplate.IM_notification(workflow_meta, params_meta, summary_params, project_dir_meta, log_meta)
-        }
-    }
-
-    workflow.onError {
-        if (workflow_meta.errorReport?.contains("Process requirement exceeds available memory")) {
-            println("🛑 Default resources exceed availability 🛑 ")
-            println("💡 See here on how to configure pipeline: https://nf-co.re/docs/usage/configuration#tuning-workflow-resources 💡")
-        }
-    }
+    if (!(params.chrom?.toString() ==~ /(?:[1-9]|1[0-9]|2[0-2])/)) error 'Set chrom to an autosome (1-22)'
+    if (!params.vcf || !params.tbi || !params.scorefile) error 'Supply vcf, tbi and scorefile'
+    INDEXED_OVERLAP(file(params.vcf, checkIfExists:true, glob:false), file(params.tbi, checkIfExists:true, glob:false), file(params.scorefile, checkIfExists:true, glob:false), file("$projectDir/scripts/indexed_overlap.py"), params.chrom)
 }
-
-/*
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    THE END
-    |\__/,|   (`\
-  _.|o o  |_   ) )
--(((---(((--------
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-*/
