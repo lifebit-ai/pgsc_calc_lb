@@ -1,19 +1,33 @@
 nextflow.enable.dsl = 2
 
-process INDEXED_OVERLAP {
+process INSPECT_GENOTYPES {
     tag "chr${chrom}"
     maxForks 3
     container 'quay.io/biocontainers/pysam@sha256:576a34822cc4a8d5ac405b7ff51975d59766942878fc564865aee4f455435474'
-    publishDir params.outdir, mode: 'copy'
     input:
     tuple val(chrom), path(vcf, stageAs: 'input.vcf.gz'), path(tbi, stageAs: 'input.vcf.gz.tbi')
     path score, name: 'score.txt.gz'
     path helper, name: 'probe.py'
     output:
-    path "chr${chrom}.overlap.json"
+    path "chr${chrom}.internal.json"
     script:
     """
-    python probe.py ${chrom} > chr${chrom}.overlap.json
+    python probe.py ${chrom} > chr${chrom}.internal.json
+    """
+}
+
+process CHECK_ORDER {
+    container 'quay.io/biocontainers/pysam@sha256:576a34822cc4a8d5ac405b7ff51975d59766942878fc564865aee4f455435474'
+    publishDir params.outdir, mode: 'copy'
+    input:
+    path reports
+    path helper, name: 'probe.py'
+    val expected
+    output:
+    path 'genotype_preflight.json'
+    script:
+    """
+    python probe.py summary '${expected}' > genotype_preflight.json
     """
 }
 
@@ -25,6 +39,7 @@ workflow {
         def uri = params.vcf_template.replace('{NN}', c.padLeft(2, '0'))
         tuple(c, file(uri, checkIfExists:true, glob:false), file(uri + '.tbi', checkIfExists:true, glob:false))
     }
-    INDEXED_OVERLAP(Channel.fromList(pairs), file(params.scorefile, checkIfExists:true, glob:false), file("$projectDir/scripts/indexed_overlap.py"))
-    INDEXED_OVERLAP.out.collectFile(name: 'overlaps.jsonl', storeDir: params.outdir, sort: 'index')
+    def helper = file("$projectDir/scripts/genotype_preflight.py")
+    INSPECT_GENOTYPES(Channel.fromList(pairs), file(params.scorefile, checkIfExists:true, glob:false), helper)
+    CHECK_ORDER(INSPECT_GENOTYPES.out.collect(), helper, chroms.join(','))
 }
