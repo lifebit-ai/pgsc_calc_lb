@@ -1,24 +1,30 @@
 nextflow.enable.dsl = 2
 
 process INDEXED_OVERLAP {
+    tag "chr${chrom}"
+    maxForks 3
     container 'quay.io/biocontainers/pysam@sha256:576a34822cc4a8d5ac405b7ff51975d59766942878fc564865aee4f455435474'
     publishDir params.outdir, mode: 'copy'
     input:
-    path vcf, name: 'input.vcf.gz'
-    path tbi, name: 'input.vcf.gz.tbi'
+    tuple val(chrom), path(vcf, stageAs: 'input.vcf.gz'), path(tbi, stageAs: 'input.vcf.gz.tbi')
     path score, name: 'score.txt.gz'
     path helper, name: 'probe.py'
-    val chrom
     output:
-    path 'overlap.json'
+    path "chr${chrom}.overlap.json"
     script:
     """
-    python probe.py ${chrom} > overlap.json
+    python probe.py ${chrom} > chr${chrom}.overlap.json
     """
 }
 
 workflow {
-    if (!(params.chrom?.toString() ==~ /(?:[1-9]|1[0-9]|2[0-2])/)) error 'Set chrom to an autosome (1-22)'
-    if (!params.vcf || !params.tbi || !params.scorefile) error 'Supply vcf, tbi and scorefile'
-    INDEXED_OVERLAP(file(params.vcf, checkIfExists:true, glob:false), file(params.tbi, checkIfExists:true, glob:false), file(params.scorefile, checkIfExists:true, glob:false), file("$projectDir/scripts/indexed_overlap.py"), params.chrom)
+    def chroms = (params.chromosomes ?: '').toString().split(',', -1)*.trim()
+    if (!chroms.every { it ==~ /(?:[1-9]|1[0-9]|2[0-2])/ } || chroms.toSet().size() != chroms.size()) error 'Supply distinct comma-separated autosomes (1-22)'
+    if (!params.vcf_template?.contains('{NN}') || !params.scorefile) error 'Supply scorefile and vcf_template with a {NN} placeholder'
+    def pairs = chroms.collect { c ->
+        def uri = params.vcf_template.replace('{NN}', c.padLeft(2, '0'))
+        tuple(c, file(uri, checkIfExists:true, glob:false), file(uri + '.tbi', checkIfExists:true, glob:false))
+    }
+    INDEXED_OVERLAP(Channel.fromList(pairs), file(params.scorefile, checkIfExists:true, glob:false), file("$projectDir/scripts/indexed_overlap.py"))
+    INDEXED_OVERLAP.out.collectFile(name: 'overlaps.jsonl', storeDir: params.outdir, sort: 'index')
 }
