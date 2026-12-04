@@ -32,13 +32,13 @@ jobs:
         run: echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}" >> $GITHUB_OUTPUT
         id: extract_branch
 
-      - uses: nf-core/setup-nextflow@v2
+      - uses: nf-core/setup-nextflow@6c2e22b4d901f0c42ca66c5069f8026df026d165 # v2
         with:
           version: ${{ matrix.nxf_ver }}
 
       - name: Restore docker images
         id: restore-docker
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/docker
           key: ${{ inputs.cache-key }}
@@ -69,7 +69,7 @@ jobs:
         run: echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}" >> $GITHUB_OUTPUT
         id: extract_branch
 
-      - uses: nf-core/setup-nextflow@v2
+      - uses: nf-core/setup-nextflow@6c2e22b4d901f0c42ca66c5069f8026df026d165 # v2
         with:
           version: ${{ matrix.nxf_ver }}
 
@@ -78,7 +78,7 @@ jobs:
 
       - name: Restore singularity container images
         id: restore-singularity
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.NXF_SINGULARITY_CACHEDIR }}
           key: ${{ inputs.cache-key }}
