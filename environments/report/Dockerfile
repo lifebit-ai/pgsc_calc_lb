@@ -1,4 +1,4 @@
-FROM rocker/r-ver:4
+FROM rocker/r-ver:4@sha256:b344cf44c8cfb787d9e091cb88a9694fbc771e7600edaa7b545030babfc05bf3
 
 ARG QUARTO_VERSION=1.4.550
 ARG TARGETARCH
