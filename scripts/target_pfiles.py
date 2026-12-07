@@ -27,10 +27,11 @@ def positions(chrom):
                        if r['hm_chr'].removeprefix('chr') == chrom and r['hm_pos'].isdecimal() and int(r['hm_pos']) > 0})
 
 
-def extract(chrom):
-    targets = positions(chrom)
+def extract(chrom, targets=None, source='input.vcf.gz', sequential=False):
+    if targets is None:
+        targets = positions(chrom)
     require(targets, 'No target positions')
-    with pysam.VariantFile('input.vcf.gz', index_filename='input.vcf.gz.tbi') as src:
+    with pysam.VariantFile(source, **({} if sequential else {'index_filename':'input.vcf.gz.tbi'})) as src:
         samples = list(src.header.samples)
         require(samples and len(set(samples)) == len(samples), 'Invalid sample header')
         contig, = [c for c in src.header.contigs if c.removeprefix('chr') == chrom]
@@ -41,8 +42,10 @@ def extract(chrom):
             header.add_sample(name)
         seen = set()
         with pysam.VariantFile('target.vcf.gz', 'wz', header=header) as dest:
-            for pos in targets:
-                for rec in src.fetch(contig, pos-1, pos):
+            groups = ((None, src),) if sequential else ((p, src.fetch(contig, p-1, p)) for p in targets)
+            for query_pos, records in groups:
+                for rec in records:
+                    pos = rec.pos if sequential else query_pos
                     if rec.pos != pos:
                         continue
                     alleles = rec.alleles or ()
