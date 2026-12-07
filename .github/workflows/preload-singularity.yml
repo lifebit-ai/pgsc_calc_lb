@@ -28,7 +28,7 @@ jobs:
 
       - name: Cache singularity images
         id: cache-singularity-pull
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.NXF_SINGULARITY_CACHEDIR }}
           key: singularity-${{ github.sha }}
