@@ -45,7 +45,10 @@ def extract(chrom):
                 for rec in src.fetch(contig, pos-1, pos):
                     if rec.pos != pos:
                         continue
-                    require(len(rec.alleles) == 2 and set(rec.alleles) <= set('ACGT'), 'Unexpected non-biallelic SNV at target position')
+                    alleles = rec.alleles or ()
+                    require(len(alleles) == 2 and all(a and set(a) <= set('ACGT') for a in alleles)
+                            and (len(alleles[0]) != len(alleles[1]) or len(alleles[0]) == 1),
+                            'Expected literal biallelic SNV or indel at target position')
                     vid = ':'.join([chrom, str(pos), *rec.alleles])
                     require(vid not in seen and 'GT' in rec.format, 'Duplicate allele key or missing GT field')
                     seen.add(vid)

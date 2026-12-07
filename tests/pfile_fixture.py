@@ -13,7 +13,8 @@ for chrom in (1, 3):
                  f'#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{samples}\n'
                  f'chr{chrom}\t10\t.\tA\tG\t.\tPASS\t.\tGT\t0/1\t{gt}\n'
                  f'chr{chrom}\t10\t.\tA\tC\t.\tPASS\t.\tGT\t0/0\t1/1\n'
-                 f'chr{chrom}\t11\t.\tA\tT\t.\tPASS\t.\tGT\t1/1\t0/1\n')
+                 f'chr{chrom}\t15\t.\tGCA\tG\t.\tPASS\t.\tGT\t0/0\t1/1\n'
+                 f'chr{chrom}\t16\t.\tA\tT\t.\tPASS\t.\tGT\t1/1\t0/1\n')
     pysam.tabix_index(str(p), preset='vcf', force=True)
 with gzip.open('score.txt.gz','wt') as f:
-    f.write('#HmPOS_build=GRCh38\nhm_chr\thm_pos\n1\t10\n3\t10\n')
+    f.write('#HmPOS_build=GRCh38\nhm_chr\thm_pos\n1\t10\n3\t10\n1\t15\n3\t15\n')
