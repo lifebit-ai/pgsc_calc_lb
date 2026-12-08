@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import sys
+from itertools import zip_longest
 from pathlib import Path
 
 import pysam
@@ -66,30 +67,55 @@ def extract(chrom, targets=None, source='input.vcf.gz', sequential=False):
     require(seen, 'No observed target records')
 
 
-def calls(path):
-    with pysam.VariantFile(path) as v:
-        names = list(v.header.samples)
-        variants = {}
-        for r in v:
-            require(r.id == ':'.join([r.chrom,str(r.pos),*r.alleles]) and r.id not in variants, 'Variant identity mismatch')
-            variants[r.id] = [None if all(a is None for a in s['GT']) else sum(s['GT']) for s in r.samples.values()]
-        return names, variants
+def streamed_extract(chrom):
+    from pysam import bcftools
+    sites = positions(chrom)
+    require(sites, 'No targets on requested chromosome')
+    with pysam.VariantFile('input.vcf.gz') as v:
+        contig, = [c for c in v.header.contigs if c.removeprefix('chr') == chrom]
+    with open('positions.tsv','w') as f:
+        for p in sites:
+            print(contig, p, sep='\t', file=f)
+    bcftools.view('-T','positions.tsv','--targets-overlap','0','-Ob','-o','selected.bcf','input.vcf.gz',catch_stdout=False)
+    extract(chrom, sites, 'selected.bcf', sequential=True)
+    Path('selected.bcf').unlink()
+
+
+def dosage(call):
+    gt = call['GT']
+    if gt and all(a is None for a in gt):
+        return None
+    require(gt and len(gt) == 2 and all(a in (0,1) for a in gt), 'Invalid round-trip GT')
+    return sum(gt)
 
 
 def verify(chrom):
-    names, variants = calls('target.vcf.gz')
-    require((names, variants) == calls('check.vcf'), 'PGEN round-trip mismatch')
+    records = missing = observed = 0
+    last_pos = 0
+    with pysam.VariantFile('target.vcf.gz') as src, pysam.VariantFile('check.vcf.gz') as back:
+        names = list(src.header.samples)
+        require(names == list(back.header.samples), 'PGEN sample order mismatch')
+        for a, b in zip_longest(src, back):
+            require(a is not None and b is not None, 'PGEN record count mismatch')
+            require((a.chrom,a.pos,a.id,a.alleles) == (b.chrom,b.pos,b.id,b.alleles), 'PGEN allele identity or order mismatch')
+            records += 1
+            observed += a.pos != last_pos
+            last_pos = a.pos
+            for x, y in zip(a.samples.values(), b.samples.values()):
+                d = dosage(x)
+                require(d == dosage(y), 'PGEN hard-call or missingness mismatch')
+                missing += d is None
     with open(f'chr{chrom}.psam') as f:
         rows = list(csv.DictReader(f, delimiter='\t'))
     require([(r['#FID'],r['IID']) for r in rows] == [(n,n) for n in names], 'PSAM order or identity mismatch')
     return dict(chromosome=chrom, order_key=hashlib.sha256('\0'.join(names).encode()).hexdigest(), sample_count=len(names),
-                records=len(variants), missing=sum(a is None for row in variants.values() for a in row))
+                records=records, observed_positions=observed, missing=missing, hard_call_roundtrip_passed=True)
 
 
 if __name__ == '__main__':
     mode, arg = sys.argv[1:]
     if mode == 'extract':
-        extract(arg)
+        streamed_extract(arg)
     elif mode == 'verify':
         print(json.dumps(verify(arg)))
     elif mode == 'release':
