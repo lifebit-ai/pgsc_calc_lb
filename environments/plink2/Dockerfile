@@ -1,4 +1,4 @@
-FROM ubuntu:24.04 AS builder
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS builder
 
 ARG PLINK_VERSION="2.00a5.10"
 
@@ -12,7 +12,7 @@ RUN tar -xvf v${PLINK_VERSION}.tar.gz && \
     cd plink-ng-${PLINK_VERSION}/2.0/build_dynamic && \
     make
 
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
 
 ARG PLINK_VERSION="2.00a5.10"
 
